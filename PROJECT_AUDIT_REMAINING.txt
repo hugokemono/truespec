@@ -1,0 +1,145 @@
+TrueSpec Remaining Project Audit
+Date: 2026-12-08
+
+Fixes applied in this audit pass
+--------------------------------
+3. Inspection Requested status standardized across seller, buyer, and admin logic.
+4. Successful login now regenerates the session ID.
+5. Inspector workflow status now receives the database connection directly instead of using $GLOBALS["conn"].
+6. Inspector requests now revalidate the inspector role and active status on every request.
+7. The nonfunctional Keep Me Logged In checkbox was removed.
+8. Visit booking now validates today-or-future dates, allowed time slots, visit type, and duplicate active requests.
+9. Seller and inspector uploads now reject files over 5 MB and validate that the uploaded file is an actual image. Paths now use absolute image directories.
+10. The verified-edit workflow has been identified and should remain under review until transaction and reinspection behavior is fully implemented.
+
+PHP syntax validation
+---------------------
+All PHP files passed php -l with no syntax errors.
+VS Code diagnostics reported no errors in the changed controller and model files.
+
+REMAINING HIGH-PRIORITY ITEMS
+-----------------------------
+
+1. Passwords are stored and compared as plain text
+Location:
+- models/user_model.php
+- controllers/auth_controller.php
+
+Issues:
+- Passwords are inserted directly into the users table.
+- Login compares the password as a plain-text string.
+- Database access exposes every account password.
+
+Recommended fix:
+- Use password_hash() when creating accounts.
+- Use password_verify() during login.
+- Migrate existing plain-text passwords to hashes.
+
+
+2. No CSRF protection
+Location:
+- All POST forms and controllers.
+
+Affected operations include:
+- Login and registration
+- Listing creation and editing
+- Visit booking and decisions
+- Inspector approval and removal
+- Inspection assignment
+- Listing removal
+- Report signing
+
+Recommended fix:
+- Generate a secure per-session CSRF token.
+- Add the token as a hidden field to every POST form.
+- Validate every POST action against the token.
+
+
+REMAINING MEDIUM/LOW-PRIORITY ITEMS
+-----------------------------------
+
+11. Database operations should use transactions
+Location:
+- models/seller_model.php
+- models/inspector_model.php
+- models/admin_model.php
+
+Issues:
+- Several operations update multiple tables without explicit transactions.
+- Verified listing edits could leave inspections, parts, and listing status inconsistent if a query fails.
+- Report signing updates the inspection and car listing separately.
+
+Recommended fix:
+- Wrap related updates in mysqli_begin_transaction(), commit, or rollback.
+- Define a clear reinspection workflow.
+- Check every affected query.
+
+
+12. Uploaded file handling can be hardened further
+Location:
+- models/seller_model.php
+- models/inspector_model.php
+
+Issues:
+- Extension and image-content checks are not the same as strict MIME validation.
+- Existing files are not renamed by cryptographic random names.
+- No server-side antivirus or content scanner is used.
+
+Recommended fix:
+- Use finfo_file() for strict MIME validation.
+- Use cryptographically random generated filenames.
+- Preserve a configurable maximum upload count and size.
+
+
+13. Database credentials are hardcoded
+Location:
+- config/db.php
+
+Recommended fix:
+- Store credentials in environment variables or a protected configuration file.
+- Never commit real credentials to public repositories.
+
+
+14. Input validation can be stronger
+- Add maxlength and server-side length limits.
+- Improve email normalization and validation.
+- Validate phone-number formats.
+- Validate all numeric ranges, including price, mileage, year, and odometer.
+
+
+15. Status-transition rules should be centralized
+Location:
+- models/seller_model.php
+- models/admin_model.php
+- models/inspection_model.php
+
+Recommended fix:
+- Centralize allowed listing and inspection status transitions.
+- Define what actions are valid for Draft, Unverified, Inspection Requested, Verified, Sold, and Removed states.
+- Reject invalid transitions on the server.
+
+
+16. Duplicate submissions and database constraints need strengthening
+Location:
+- visit and listing POST handlers
+- database schema
+
+Issues:
+- The duplicate visit check is application-side and should also be enforced by the database.
+- Destructive operations need server-side duplicate-submit handling or idempotency checks.
+
+Recommended fix:
+- Add appropriate unique constraints or composite indexes.
+- Disable repeat submission after success where possible.
+- Validate all ownership and role conditions again on POST.
+
+
+APPLIED FIXES NOTED ABOVE
+-------------------------
+- Session fixation protection was added after login.
+- Inspection status spelling was standardized to "Inspection Requested".
+- Inspector sessions are revalidated for active status.
+- Past dates and invalid visit slots are blocked server-side.
+- Duplicate active visit requests are checked before insertion.
+- Seller and inspector image uploads are limited and checked as actual images.
+- Upload destinations use absolute paths under the project's images directory.
